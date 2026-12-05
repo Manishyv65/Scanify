@@ -1,0 +1,17 @@
+﻿node_modules
+dist
+.env
+.env.*
+!.env.example
+.claude/
+.vscode/
+*.jks
+*.keystore
+**/google-services.json
+**/*serviceAccount*.json
+**/*service-account*.json
+*.tsbuildinfo
+frontend/android/build
+frontend/android/.gradle
+frontend/android/app/build
+frontend/android/local.properties

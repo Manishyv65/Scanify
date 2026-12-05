@@ -1,0 +1,583 @@
+================================================================================
+                         SCANIFY — PROJECT DOCUMENTATION
+================================================================================
+                        AI-Powered Health Product Scanner
+                              Version 1.0.0 (2026)
+================================================================================
+
+
+1. PROJECT OVERVIEW
+───────────────────
+Scanify is an AI-powered mobile-first web application that enables users to scan
+food products and medicines using their device camera (barcode scanning & OCR),
+then retrieves and displays detailed nutritional, safety, and health information
+from multiple public databases. It is built as a Progressive Web App with
+Capacitor for native Android/iOS deployment.
+
+App Name:       Scanify
+App ID:         com.scanify.app
+Platform:       Web (PWA) + Android (Capacitor)
+Primary Users:  Health-conscious consumers, patients, caregivers
+
+
+2. PROBLEM STATEMENT
+────────────────────
+Consumers lack quick, accessible tools to understand what's in the food they eat
+or the medicine they take. Reading tiny labels is difficult, nutritional data is
+hard to interpret, and cross-referencing medicine interactions requires medical
+knowledge. Scanify solves this by providing instant, AI-analyzed product insights
+through a simple camera scan.
+
+
+3. OBJECTIVES
+─────────────
+• Allow users to scan food barcodes and retrieve full nutritional analysis
+• Allow users to scan medicine labels (via OCR) and retrieve safety data
+• Provide health scores, risk factors, allergen alerts, and dietary info
+• Store scan history locally for offline access and quick reference
+• Offer a clean, responsive, mobile-first user experience
+• Support both camera scanning and manual/image-upload entry
+
+
+4. SYSTEM ARCHITECTURE
+──────────────────────
+
+┌─────────────────────────────────────────────────────────┐
+│                     CLIENT (React SPA)                  │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌────────┐  │
+│  │  Landing  │  │   Auth   │  │  Scanner │  │ Profile│  │
+│  │   Page    │  │  (Firebase│  │  Pages   │  │  Page  │  │
+│  └──────────┘  │   Auth)  │  └──────────┘  └────────┘  │
+│                └──────────┘                             │
+│  ┌──────────────────────────────────────────────────┐   │
+│  │              Service Layer                       │   │
+│  │  barcodeApi.ts │ medicineApi.ts │ ocrUtils.ts    │   │
+│  │  scanStorage.ts│ firebase.ts    │                │   │
+│  └──────────────────────────────────────────────────┘   │
+└────────────────────────┬────────────────────────────────┘
+                         │ HTTPS
+          ┌──────────────┼──────────────────┐
+          ▼              ▼                  ▼
+  ┌──────────────┐ ┌──────────────┐ ┌──────────────┐
+  │ Open Food    │ │ OpenFDA      │ │ RxNorm (NIH) │
+  │ Facts API    │ │ Drug Label   │ │ Drug Names   │
+  └──────────────┘ └──────────────┘ └──────────────┘
+          ▲
+          │
+  ┌──────────────┐
+  │ Firebase Auth│
+  │ (Google SSO) │
+  └──────────────┘
+
+
+5. WORKFLOW / HOW IT WORKS
+──────────────────────────
+
+  FOOD SCAN FLOW:
+  ─────────────────────────────────────────────────────────────────
+  User opens Scanner → Selects "Food" mode → Points camera at barcode
+       │
+       ▼
+  BarcodeDetector API (native) OR html5-qrcode (fallback)
+       │
+       ▼
+  Barcode extracted (e.g., EAN-13: 8901234567890)
+       │
+       ▼
+  Check in-memory cache (30-min TTL) → HIT? Return cached data
+       │ MISS
+       ▼
+  Fetch from Open Food Facts API:
+    https://world.openfoodfacts.org/api/v2/product/{barcode}.json
+       │
+       ▼
+  Parse response → Extract: name, brand, nutrition, allergens,
+  ingredients, additives, Nutri-Score, NOVA group, dietary flags
+       │
+       ▼
+  Calculate Health Score (0–100) based on Nutri-Score + nutrient analysis
+       │
+       ▼
+  Save to localStorage (scanify_history) as ScanRecord
+       │
+       ▼
+  Display AnalysisFood page with full nutritional breakdown
+
+
+  MEDICINE SCAN FLOW:
+  ─────────────────────────────────────────────────────────────────
+  User opens Scanner → Selects "Medicine" mode → Points at label
+       │
+       ▼
+  Phase 1: Try barcode detection (5s timeout, 15 miss threshold)
+       │ NO BARCODE FOUND
+       ▼
+  Phase 2: Switch to OCR (Tesseract.js)
+       │
+       ▼
+  Capture center 70% of video frame → Preprocess (grayscale,
+  contrast enhancement, sharpening) → Run Tesseract OCR
+       │
+       ▼
+  Extract medicine name using heuristic scoring:
+    - Position on label (top = higher score)
+    - Capitalization patterns (ALL CAPS = brand name)
+    - Filter noise words (tablet, mg, manufactured, etc.)
+    - Limit to 3-word candidates
+       │
+       ▼
+  Look up medicine name:
+    Primary: OpenFDA Drug Label API → uses, dosage, warnings, side effects
+    Fallback: RxNorm API → generic name, drug class, alternatives
+    Merge results from both sources
+       │
+       ▼
+  Save to localStorage → Display AnalysisMedicine page
+
+
+6. FRONTEND
+────────────
+Framework:        React 18 with TypeScript
+Bundler:          Vite 5
+Styling:          Tailwind CSS 3 + custom design system (HSL tokens)
+UI Components:    shadcn/ui (Radix primitives)
+Animations:       Framer Motion
+Routing:          React Router v6
+State Management: React Context (Auth, Theme) + React Query
+Icons:            Lucide React
+Fonts:            Space Grotesk (display) + Inter (body)
+
+Design System:
+  - Dark-first theme with warm orange primary (#F97316) and cyan secondary
+  - HSL-based CSS custom properties for full theming support
+  - Custom gradient classes: gradient-primary, gradient-secondary
+  - Glow effects: glow-primary, glow-secondary
+  - Safe area insets for mobile notches/rounded corners
+  - Touch-optimized targets (min 44px)
+
+Pages:
+  /               Landing page (marketing)
+  /auth           Login / Register (Firebase Auth)
+  /home           Dashboard with stats, quick actions, recent scans
+  /scan           Unified scanner (food + medicine mode toggle)
+  /scan/food      Dedicated food barcode scanner
+  /scan/medicine  Dedicated medicine label scanner
+  /analysis/food  Food nutritional analysis results
+  /analysis/medicine  Medicine safety analysis results
+  /history        Scan history with search, filter, detail sheets
+  /profile        User profile, settings, dietary preferences
+
+
+7. BACKEND
+──────────
+Scanify operates as a client-side application with NO custom backend server.
+All data processing happens in the browser. External services:
+
+  • Firebase Authentication — Email/password + Google Sign-In
+  • Open Food Facts API — Food product data (public, no key required)
+  • OpenFDA API — Drug label information (public, no key required)
+  • RxNorm API (NIH) — Drug names, classes, alternatives (public)
+
+No server-side code, no custom API endpoints, no cloud functions.
+
+
+8. DATABASE
+───────────
+Scanify uses localStorage as its persistence layer (no remote database):
+
+  Key: "scanify_history"
+  Format: JSON array of ScanRecord objects
+  Schema:
+    {
+      id: string,           // "scan_{timestamp}"
+      name: string,         // Product/medicine name
+      type: "food" | "medicine",
+      score: string,        // "75/100" or "Safe" / "Caution"
+      icon: string,         // Emoji: "🍽️" or "💊"
+      timestamp: number,    // Unix ms
+      details: {
+        calories?: number,
+        protein?: string,
+        carbs?: string,
+        fat?: string,
+        allergens?: string[],
+        dosage?: string,
+        sideEffects?: string[],
+        interactions?: string[],
+        healthScore?: number,
+        ingredients?: string[]
+      }
+    }
+
+  Other localStorage keys:
+    scanify_auth_cached    — Auth session cache flag
+    scanify-notif-push     — Push notification preference
+    scanify-notif-expiry   — Expiry alert preference
+    scanify-dietary        — Dietary restrictions (JSON array)
+    profileImage           — Base64 compressed avatar image
+    theme                  — "dark" | "light"
+
+
+9. FRAMEWORKS & TECHNOLOGIES
+─────────────────────────────
+Category          Technology              Version
+────────          ──────────              ───────
+UI Framework      React                   18.3.x
+Language          TypeScript              5.8.x
+Build Tool        Vite                    5.4.x
+CSS Framework     Tailwind CSS            3.4.x
+UI Library        shadcn/ui + Radix UI    Latest
+Animation         Framer Motion           12.x
+Routing           React Router DOM        6.30.x
+Auth              Firebase Auth           12.x
+OCR Engine        Tesseract.js            7.0.x
+Barcode Scanning  BarcodeDetector API     (native)
+Barcode Fallback  html5-qrcode           2.3.x
+Native Wrapper    Capacitor               8.2.x
+State Caching     TanStack React Query    5.x
+Form Handling     React Hook Form + Zod   7.x / 3.x
+Charts            Recharts                2.15.x
+Notifications     Sonner                  1.7.x
+
+
+10. APIs & INTEGRATIONS
+────────────────────────
+
+┌─────────────────────┬────────────────────────────────────────────┐
+│ API                 │ Purpose                                    │
+├─────────────────────┼────────────────────────────────────────────┤
+│ Open Food Facts     │ Food product lookup by barcode              │
+│ (openfoodfacts.org) │ Returns: nutrition, allergens, ingredients, │
+│                     │ Nutri-Score, NOVA group, labels, additives  │
+│                     │ Endpoint: /api/v2/product/{barcode}.json    │
+├─────────────────────┼────────────────────────────────────────────┤
+│ OpenFDA Drug Labels │ Medicine information by brand/generic name  │
+│ (api.fda.gov)       │ Returns: uses, dosage, warnings, side       │
+│                     │ effects, interactions, drug class            │
+│                     │ Endpoint: /drug/label.json?search=...       │
+├─────────────────────┼────────────────────────────────────────────┤
+│ RxNorm (NIH)        │ Drug name resolution and alternatives       │
+│ (rxnav.nlm.nih.gov) │ Returns: generic names, brand alternatives, │
+│                     │ drug class via RxCUI lookup                  │
+│                     │ Endpoints: /REST/rxcui.json, /related.json   │
+├─────────────────────┼────────────────────────────────────────────┤
+│ Firebase Auth       │ User authentication                         │
+│                     │ Methods: Email/Password, Google Sign-In      │
+│                     │ Project: scanify-71fc7                       │
+├─────────────────────┼────────────────────────────────────────────┤
+│ Tesseract.js        │ Client-side OCR for medicine label reading   │
+│ (in-browser)        │ Language: English, with image preprocessing  │
+└─────────────────────┴────────────────────────────────────────────┘
+
+All external APIs are public and require NO API keys.
+
+
+11. DATA FLOW DIAGRAM (DFD)
+───────────────────────────
+
+Level 0 (Context Diagram):
+┌──────────┐     scan request      ┌──────────────┐     API queries      ┌──────────────┐
+│          │ ─────────────────────► │              │ ───────────────────► │  External    │
+│   User   │                       │   Scanify    │                      │  APIs        │
+│          │ ◄───────────────────── │   (Client)   │ ◄─────────────────── │  (OFF/FDA/   │
+│          │     analysis results   │              │     product data     │   RxNorm)    │
+└──────────┘                       └──────────────┘                      └──────────────┘
+                                          │▲
+                                          ││
+                                   ┌──────┘└──────┐
+                                   │  localStorage │
+                                   │  (History)    │
+                                   └───────────────┘
+
+Level 1 (Process Decomposition):
+
+  P1: Authentication    ── Firebase Auth ──► User Session
+  P2: Barcode Scanning  ── BarcodeDetector/html5-qrcode ──► Barcode String
+  P3: OCR Processing    ── Tesseract.js ──► Medicine Name Candidates
+  P4: Food Lookup       ── Open Food Facts API ──► ProductData
+  P5: Medicine Lookup   ── OpenFDA + RxNorm ──► MedicineData
+  P6: Health Scoring    ── Nutri-Score mapping + nutrient analysis ──► Score (0-100)
+  P7: History Storage   ── localStorage CRUD ──► ScanRecord[]
+  P8: Search            ── Local history + API queries ──► Search Results
+
+
+12. SYSTEM DESIGN
+─────────────────
+
+Component Architecture:
+  App.tsx
+  ├── AuthProvider (Firebase session management)
+  ├── ThemeProvider (Dark/Light mode)
+  └── BrowserRouter
+      ├── Index (Landing)
+      │   ├── ParticleCanvas (animated background)
+      │   ├── LandingHeader + HeroSection
+      │   ├── FeaturesSection + FoodSection + MedicineSection
+      │   ├── StatsSection + CTASection + DeveloperSection
+      │   └── LandingFooter
+      ├── Auth (Login/Register forms)
+      ├── Home (Dashboard)
+      │   ├── HomeSearchBar (real-time multi-source search)
+      │   ├── Quick Actions Grid
+      │   ├── Stats Strip + Health Tip
+      │   └── Recent Scans List
+      ├── Scan / ScanFood / ScanMedicine
+      │   ├── CameraPermission
+      │   ├── ScannerOverlay
+      │   └── ManualEntry
+      ├── AnalysisFood (nutritional breakdown)
+      ├── AnalysisMedicine (safety analysis)
+      ├── History (scan history with filtering)
+      └── Profile (settings, dietary prefs)
+
+Service Layer:
+  barcodeApi.ts    — Open Food Facts integration + health score calculator
+  medicineApi.ts   — OpenFDA + RxNorm integration + result merging
+  ocrUtils.ts      — Tesseract.js wrapper + image preprocessing + name extraction
+  scanStorage.ts   — localStorage CRUD operations
+  firebase.ts      — Firebase app initialization + auth configuration
+  medicineFormatter.ts — Medicine data cleaning and formatting utilities
+
+
+13. FEATURES / FUNCTIONALITIES
+───────────────────────────────
+
+CORE FEATURES:
+  ✓ Food barcode scanning (native BarcodeDetector + fallback)
+  ✓ Medicine label OCR scanning (Tesseract.js)
+  ✓ Manual barcode/medicine name entry
+  ✓ Image upload scanning (barcode + OCR)
+  ✓ Full nutritional breakdown (calories, macros, micronutrients)
+  ✓ Health score calculation (0–100 scale)
+  ✓ Nutri-Score grade display (A–E)
+  ✓ NOVA food processing classification
+  ✓ Allergen detection and alerts
+  ✓ Ingredient classification (good/moderate/bad)
+  ✓ Dietary compatibility analysis (vegan, gluten-free, etc.)
+  ✓ Medicine uses, dosage, warnings, side effects
+  ✓ Drug interaction alerts
+  ✓ Medicine alternatives listing
+  ✓ Safety rating (Safe / Caution)
+
+USER FEATURES:
+  ✓ Email/password authentication
+  ✓ Google Sign-In
+  ✓ Scan history with search and filtering
+  ✓ Detail bottom sheets for history items
+  ✓ Profile editing (name, photo)
+  ✓ Photo upload with compression
+  ✓ Dark/Light theme toggle
+  ✓ Dietary preference settings
+  ✓ Notification preferences
+  ✓ Real-time product search (local + API)
+  ✓ Camera flash toggle
+  ✓ Front/rear camera switching
+
+UI/UX FEATURES:
+  ✓ Animated particle background (landing page)
+  ✓ Smooth page transitions (Framer Motion)
+  ✓ Bottom navigation bar
+  ✓ Pull-to-refresh style interactions
+  ✓ Skeleton loading states
+  ✓ Toast notifications (Sonner)
+  ✓ Responsive design (mobile-first)
+  ✓ Safe area insets (notch support)
+
+
+14. USER FLOW
+─────────────
+
+New User:
+  Landing Page → "Get Started" → Auth Page → Sign Up (Email or Google)
+  → Home Dashboard → Tap "Scan Product" → Camera Permission →
+  → Select Mode (Food/Medicine) → Scan → Analysis Results → History
+
+Returning User:
+  App Opens → Home Dashboard (cached auth, instant load)
+  → Quick Actions or Search Bar → Scan/History/Profile
+
+Food Scan:
+  Home → Scan → Food Mode → Point at barcode → Auto-detect →
+  → Loading (API lookup) → Full Nutritional Analysis
+
+Medicine Scan:
+  Home → Scan → Medicine Mode → Point at label →
+  → Barcode attempt (5s) → OCR fallback →
+  → Loading (FDA + RxNorm lookup) → Safety Analysis
+
+Manual Entry:
+  Scan Page → "Manual" button → Enter barcode/name → Submit → Analysis
+
+
+15. AUTHENTICATION & SECURITY
+──────────────────────────────
+
+Authentication:
+  • Provider: Firebase Authentication
+  • Methods: Email/Password, Google Sign-In (OAuth 2.0)
+  • Session: Firebase persistent auth state + localStorage cache
+  • Native: IndexedDB persistence on Capacitor (native platforms)
+  • Auth Guard: useEffect redirects on unauthenticated access
+
+Security Measures:
+  • Firebase API keys are publishable (safe to expose in client code)
+  • No sensitive data stored server-side (all localStorage)
+  • Profile images compressed to <256px and stored as base64
+  • No custom API keys or secrets required
+  • All external API calls use HTTPS
+  • Input sanitization on search and manual entry
+  • Camera permissions handled via Permissions API
+
+Limitations:
+  • No server-side session validation (client-only auth checks)
+  • localStorage is not encrypted (physical device access = data access)
+  • No rate limiting on API calls (relies on upstream API limits)
+
+
+16. DEPLOYMENT
+──────────────
+
+Web Deployment:
+  • Hosted on Lovable's preview infrastructure
+  • Build: `vite build` → outputs to `dist/` directory
+  • Preview URL: https://id-preview--0d7c5ac7-3e75-4a12-8de4-871830a84048.lovable.app
+
+Native Deployment (Android):
+  • Capacitor 8.2 wraps the web app in a native WebView
+  • Config: capacitor.config.ts (appId: com.scanify.app)
+  • Server URL points to Lovable preview for live updates
+  • Google Services: public/google-services.json configured
+  • Build: `npx cap sync android && npx cap open android`
+
+iOS Deployment:
+  • @capacitor/ios installed but not actively configured
+  • Would require Apple Developer Account + Xcode setup
+
+
+17. HOSTING / INFRASTRUCTURE
+─────────────────────────────
+  • Frontend: Lovable Platform (Vite-based hosting)
+  • Auth: Firebase (Google Cloud infrastructure)
+  • APIs: Open Food Facts (community), OpenFDA (US Gov), RxNorm (NIH)
+  • CDN: Tesseract.js WASM files loaded from CDN
+  • No custom server, no database hosting, no cloud functions
+  • Zero infrastructure cost (all free-tier / public APIs)
+
+
+18. TESTING
+───────────
+  • Test Framework: Vitest 3.2 + Testing Library
+  • E2E Testing: Playwright 1.57 (configured but minimal)
+  • Test Setup: jsdom environment with jest-dom matchers
+  • Current Coverage: Basic example test (src/test/example.test.ts)
+  • Manual Testing: Camera scanning, API responses, edge cases
+
+  Run tests: `npm test` or `npx vitest run`
+
+
+19. ERROR HANDLING
+──────────────────
+  • API Failures: try/catch with graceful fallback (show "Not Found" screen)
+  • Camera Denied: CameraPermission component with retry/upload/manual options
+  • OCR Failures: Max failure threshold (5 attempts) then prompt manual entry
+  • Barcode Not Found: "Product Not Found" screen with "Scan Again" button
+  • Medicine Not Found: Tries OCR candidates sequentially before giving up
+  • Network Errors: API functions return null, UI shows appropriate fallback
+  • Auth Errors: Toast notifications with error messages
+  • Image Upload: File size limit (5MB), format validation
+  • AbortController: Used in search to cancel stale API requests
+
+
+20. PERFORMANCE OPTIMIZATION
+─────────────────────────────
+  • In-memory caching: 30-min TTL cache for API results (barcodeApi, medicineApi)
+  • Search debouncing: 300ms debounce on search input to reduce API calls
+  • Search result caching: 5-min in-memory cache for search queries
+  • Lazy imports: html5-qrcode and ocrUtils loaded dynamically only when needed
+  • Image preprocessing: Grayscale + contrast enhancement for better OCR accuracy
+  • Camera optimization: requestAnimationFrame-based scan loops (not intervals)
+  • Animation optimization: Reduced particle count (35), shorter durations
+  • useMemo: Scan data computed once per render in Home page
+  • Auth cache: localStorage flag prevents auth loading flash on app restart
+  • Component structure: Bottom sheets use AnimatePresence for clean mount/unmount
+  • Photo compression: Profile images resized to 256px max, JPEG 80% quality
+
+
+21. SCALABILITY
+───────────────
+Current Design (Client-Only):
+  • Scales horizontally — each user's data is self-contained in localStorage
+  • No server bottleneck — all processing happens in-browser
+  • API rate limits are the main constraint:
+    - Open Food Facts: No hard limit (community API, be respectful)
+    - OpenFDA: 240 requests/minute without API key, 120k/day with key
+    - RxNorm: No published rate limit
+
+Future Scalability Paths:
+  • Add Supabase/Cloud backend for cross-device sync
+  • Implement service worker for true offline support
+  • Add Redis/CDN caching layer for frequently scanned products
+  • Use Edge Functions for server-side API aggregation
+
+
+22. LIMITATIONS
+───────────────
+  • Offline: App requires internet for API lookups (history works offline)
+  • OCR Accuracy: Tesseract.js in-browser has ~60-70% accuracy on medicine labels
+  • Barcode Format: Limited to standard retail barcodes (EAN, UPC, Code128, etc.)
+  • Food Database: Open Food Facts coverage varies by region (best in EU/US)
+  • Medicine Database: OpenFDA covers US-approved drugs only; limited for
+    Indian/regional medicines
+  • No Cross-Device Sync: Data stored in localStorage, lost on browser clear
+  • No Push Notifications: Toggle exists in UI but no backend implementation
+  • Single Language: OCR and UI are English-only
+  • Camera Required: Core features depend on camera access
+  • LocalStorage Limits: ~5-10MB depending on browser (sufficient for ~1000 scans)
+  • No Expiry Tracking: Medicine expiry date detection not implemented
+
+
+23. FUTURE SCOPE
+────────────────
+  • Cloud backend (Supabase) for cross-device sync and user data persistence
+  • Multi-language OCR support (Hindi, Spanish, etc.)
+  • AI-powered food recommendations based on dietary profile
+  • Medicine expiry date detection and reminders
+  • Drug-drug interaction checker (multi-medicine analysis)
+  • Barcode history sharing between family members
+  • Nutrition tracking dashboard with weekly/monthly trends
+  • Integration with health apps (Apple Health, Google Fit)
+  • Offline mode with service worker caching
+  • Voice-based search and results
+  • AR overlay showing nutrition info directly on products
+  • Community contributions (user-submitted product data)
+  • Prescription management features
+  • Regional medicine database support (Indian Pharmacopoeia, etc.)
+  • PWA install prompt for web users
+  • Accessibility improvements (screen reader support, high contrast)
+
+
+24. CONCLUSION
+──────────────
+Scanify is a lightweight yet feature-rich health scanning application that
+demonstrates the power of client-side web technologies. By leveraging browser
+APIs (BarcodeDetector, Tesseract.js OCR) and public health databases (Open Food
+Facts, OpenFDA, RxNorm), it provides instant nutritional and pharmaceutical
+insights without any backend infrastructure costs.
+
+The app follows modern React best practices with TypeScript, uses a cohesive
+dark-themed design system, and is optimized for mobile-first usage with
+Capacitor for native deployment. Its architecture allows for easy extension
+to cloud-based backends for future scalability needs.
+
+Key Strengths:
+  • Zero backend cost — entirely client-side
+  • Dual scanning modes — barcode + OCR
+  • Rich analysis — health scores, allergens, drug interactions
+  • Smooth UX — animations, instant search, responsive design
+  • Cross-platform — web + Android via Capacitor
+
+================================================================================
+                    Document generated: March 23, 2026
+                    Project: Scanify v1.0.0
+                    Developer: Gaurav Raaz
+================================================================================

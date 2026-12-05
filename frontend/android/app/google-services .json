@@ -1,0 +1,63 @@
+{
+  "project_info": {
+    "project_number": "1079702298438",
+    "project_id": "scanify-71fc7",
+    "storage_bucket": "scanify-71fc7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1079702298438:android:d8bd48227d8f384209cf47",
+        "android_client_info": {
+          "package_name": "com.scanify.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1079702298438-8on7ejfrce0peasbtrb025hhq5fgkcfu.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.scanify.app",
+            "certificate_hash": "d73788d4f84aba5ada5a350e250ee5934b445dfc"
+          }
+        },
+        {
+          "client_id": "1079702298438-i7sdj9jrlbf3cegneb8s4ove40n2secs.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.scanify.app",
+            "certificate_hash": "904505213cd27de047f9d1e344384684c36da4fb"
+          }
+        },
+        {
+          "client_id": "1079702298438-srnb1jigm0m093oe5afu8bfigtn05hnh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.scanify.app",
+            "certificate_hash": "2a6583a5ba0235705dc5d0835423ea858144c65b"
+          }
+        },
+        {
+          "client_id": "1079702298438-7dqqlfbqpltnc72521t70kr9b810kjiv.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDxi_VGcdVbeqHeIe6phIdYzkveUMgjams"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1079702298438-7dqqlfbqpltnc72521t70kr9b810kjiv.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
